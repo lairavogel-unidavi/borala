@@ -1,0 +1,1414 @@
+BORA LÁ - CÓDIGO DO PROJETO
+Arquivo consolidado para análise técnica e geração de vídeo.
+Arquivos binários, como imagens, não foram incluídos.
+
+================================================================================
+ARQUIVO: .gitignore
+================================================================================
+
+# Configurações locais e credenciais
+.env
+.env.*
+
+# Arquivos temporários do sistema operacional e editores
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Dependências e caches
+vendor/
+node_modules/
+
+# Logs
+*.log
+
+
+================================================================================
+ARQUIVO: cadastro.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/CadastroController.php';
+
+(new CadastroController())->executar();
+
+
+================================================================================
+ARQUIVO: Configuracao\Banco.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/configuracao.php';
+
+//final class não pode ser herdada
+final class Banco
+{
+    private static ?PDO $conexao = null;
+    public static function conexao(): PDO
+    {
+        if (self::$conexao === null) {
+            self::$conexao = new PDO(
+                'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
+                DB_USER,
+                DB_PASS,
+                [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+                ]
+            );
+        }
+        return self::$conexao;
+    }
+}
+
+
+================================================================================
+ARQUIVO: Configuracao\configuracao.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+
+const DB_HOST = '127.0.0.1';
+const DB_NAME = 'bora_la';
+const DB_USER = 'root';
+const DB_PASS = '';
+const APP_NAME = 'Bora lá';
+
+date_default_timezone_set('America/Sao_Paulo');
+
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+
+function escapar(?string $valor): string
+{
+    return htmlspecialchars($valor ?? '', ENT_QUOTES, 'UTF-8');
+}
+
+//never indica que a função não retorna nada, nem mesmo null
+function redirecionar(string $caminho): never
+{
+    header('Location: ' . $caminho);
+    exit;
+}
+
+//void indica que a função não retorna nada, mas pode retornar null
+function mensagem(string $tipo, string $texto): void
+{
+    $_SESSION['mensagem'] = ['tipo' => $tipo, 'texto' => $texto];
+}
+
+function obterMensagem(): ?array
+{
+    $resultado = $_SESSION['mensagem'] ?? null;
+    unset($_SESSION['mensagem']);
+    return $resultado;
+}
+
+
+================================================================================
+ARQUIVO: Controller\CadastroController.php
+================================================================================
+
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/Controlador.php';
+require_once __DIR__ . '/../Model/Usuario.php';
+
+final class CadastroController extends Controlador
+{
+    public function executar(): void
+    {
+        $erro = null;
+        $dados = $_POST;
+        unset($dados['senha']);
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            foreach (['nome_completo', 'data_nascimento', 'telefone', 'email', 'senha'] as $campo) {
+                if (empty($_POST[$campo])) {
+                    $erro = 'Preencha todos os campos.';
+                    break;
+                }
+            }
+
+            if (!$erro && !Usuario::dataNascimentoValida($_POST['data_nascimento'])) {
+                $erro = 'O cadastro é permitido somente para pessoas com 16 anos ou mais.';
+            }
+
+            if (!$erro && !filter_var($_POST['email'], FILTER_VALIDATE_EMAIL)) {
+                $erro = 'Informe um e-mail válido.';
+            }
+
+            if (!$erro && strlen($_POST['senha']) < 6) {
+                $erro = 'A senha deve ter pelo menos 6 caracteres.';
+            }
+
+            if (!$erro && empty($_POST['aceite'])) {
+                $erro = 'Você precisa aceitar os termos de uso.';
+            }
+
+            if (!$erro && Usuario::buscarPorEmail($_POST['email'])) {
+                $erro = 'Já existe um cadastro com este e-mail.';
+            }
+
+            if (!$erro) {
+                Usuario::criar($_POST);
+                mensagem('sucesso', 'Cadastro realizado. Faça seu login.');
+                redirecionar('login.php');
+            }
+        }
+
+        $this->renderizar('cadastro', compact('erro', 'dados'));
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\Controlador.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../Configuracao/configuracao.php';
+
+abstract class Controlador
+{
+    protected function exigirLogin(): int
+    {
+        if (!isset($_SESSION['usuario_id'])) {
+            redirecionar('login.php');
+        }
+
+        return (int) $_SESSION['usuario_id'];
+    }
+
+    protected function renderizar(string $arquivo, array $dados = []): void
+    {
+        //método extract() transforma as chaves do array em variáveis, e os valores em valores dessas variáveis
+        extract($dados);
+        require __DIR__ . '/../View/' . $arquivo . '.php';
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\EventoController.php
+================================================================================
+
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/Controlador.php';
+require_once __DIR__ . '/../Model/Usuario.php';
+require_once __DIR__ . '/../Model/Evento.php';
+require_once __DIR__ . '/../Model/Historico.php';
+
+final class EventoController extends Controlador
+{
+    public function painel(): void
+    {
+        $id = $this->exigirLogin();
+
+        $this->renderizar('painel', [
+            'usuario' => Usuario::buscar($id),
+            'eventos' => Evento::listarAtivos(),
+            'mensagem' => obterMensagem(),
+        ]);
+    }
+
+    public function criar(): void
+    {
+        $id = $this->exigirLogin();
+        $erro = null;
+        $dados = $_POST;
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (
+                empty($_POST['titulo'])
+                || empty($_POST['descricao'])
+                || empty($_POST['inicio'])
+                || empty($_POST['fim'])
+                || empty($_POST['localizacao'])
+                || empty($_POST['endereco'])
+                || empty($_POST['categoria'])
+            ) {
+                $erro = 'Preencha todos os campos obrigatórios.';
+            } elseif (strtotime($_POST['fim']) <= strtotime($_POST['inicio'])) {
+                $erro = 'O fim deve ser posterior ao início.';
+            } elseif (
+                (float) ($_POST['custo'] ?? 0) < 0
+                || (int) ($_POST['limite_participantes'] ?? 0) < 0
+            ) {
+                $erro = 'Custo e limite não podem ser negativos.';
+            }
+
+            if (!$erro) {
+                $eventoId = Evento::criar($_POST + ['usuario_criador_id' => $id]);
+                Historico::adicionar($id, $eventoId, 'evento_criado');
+                mensagem('sucesso', 'Evento criado com sucesso.');
+                redirecionar('painel.php');
+            }
+        }
+
+        $this->renderizar('criar-evento', compact('erro', 'dados'));
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\HistoricoController.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/Controlador.php'; 
+require_once __DIR__ . '/../Model/Evento.php'; 
+require_once __DIR__ . '/../Model/Historico.php';
+
+final class HistoricoController extends Controlador
+{
+    public function executar(): void 
+    { 
+        $id = $this->exigirLogin(); 
+        $this->renderizar('historico', ['eventos' => Evento::listarDoUsuario($id), 'historico' => Historico::listarDoUsuario($id)]); 
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\LoginController.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/Controlador.php'; 
+require_once __DIR__ . '/../Model/Usuario.php';
+
+final class LoginController extends Controlador
+{
+    public function executar(): void 
+    { 
+        if (isset($_SESSION['usuario_id'])) 
+            redirecionar('painel.php'); 
+        
+        $erro = null; 
+        
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') { 
+            $usuario = Usuario::buscarPorEmail($_POST['email'] ?? ''); 
+            if ($usuario && password_verify($_POST['senha'] ?? '', $usuario['senha']) && ($_POST['data_nascimento'] ?? '') === $usuario['data_nascimento']) { 
+                session_regenerate_id(true); 
+                $_SESSION['usuario_id'] = (int)$usuario['id']; 
+                redirecionar('painel.php'); 
+            }
+
+            $erro = 'E-mail, senha ou data de nascimento inválidos.'; 
+        } 
+        
+        $this->renderizar('login', compact('erro')); 
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\ParticipacaoController.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/Controlador.php'; 
+require_once __DIR__ . '/../Model/Evento.php'; 
+require_once __DIR__ . '/../Model/Participacao.php'; 
+require_once __DIR__ . '/../Model/Historico.php';
+
+final class ParticipacaoController extends Controlador
+{
+    public function executar(): void 
+    { 
+        $usuarioId = $this->exigirLogin(); 
+        $eventoId = (int)($_GET['id'] ?? 0); 
+        $evento = Evento::buscar($eventoId); 
+        
+        if (!$evento) { 
+            mensagem('erro', 'Evento não encontrado.'); 
+            redirecionar('painel.php'); 
+        } 
+        
+        try { 
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') { 
+                if ($_POST['acao'] === 'cancelar') { 
+                    Participacao::cancelar($usuarioId, $eventoId); 
+                    Historico::adicionar($usuarioId, $eventoId, 'participacao_cancelada'); 
+                    mensagem('sucesso', 'Participação cancelada.'); 
+                } else { 
+                    Participacao::confirmar($usuarioId, $eventoId); 
+                    Historico::adicionar($usuarioId, $eventoId, 'participacao_confirmada'); 
+                    mensagem('sucesso', 'Participação confirmada.'); 
+                } 
+                redirecionar('painel.php'); 
+            } 
+        } catch (Throwable $e) { 
+            mensagem('erro', $e->getMessage()); 
+            redirecionar('painel.php'); 
+        } 
+        $this->renderizar('participar', ['evento' => $evento, 'situacao' => Participacao::situacao($usuarioId, $eventoId)]); 
+    }
+}
+
+
+================================================================================
+ARQUIVO: Controller\TermosController.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/Controlador.php';
+
+final class TermosController extends Controlador
+{
+    public function executar(): void
+    {
+        $this->renderizar('termos');
+    }
+}
+
+
+================================================================================
+ARQUIVO: criar-evento.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/EventoController.php';
+
+(new EventoController())->criar();
+
+
+================================================================================
+ARQUIVO: historico.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/HistoricoController.php';
+
+(new HistoricoController())->executar();
+
+
+================================================================================
+ARQUIVO: login.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/LoginController.php';
+
+(new LoginController())->executar();
+
+
+================================================================================
+ARQUIVO: logout.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Configuracao/configuracao.php';
+
+session_unset();
+session_destroy();
+redirecionar('login.php');
+
+
+================================================================================
+ARQUIVO: Model\Evento.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../Configuracao/Banco.php';
+
+final class Evento
+{
+    public static function criar(array $dados): int
+    {
+        $comando = Banco::conexao()->prepare('INSERT INTO eventos (usuario_criador_id, titulo, descricao, inicio, fim, localizacao, endereco, categoria, custo, limite_participantes, exibir_nome_criador) 
+                                                   VALUES (:usuario, :titulo, :descricao, :inicio, :fim, :localizacao, :endereco, :categoria, :custo, :limite, :exibir_nome)');
+        $comando->execute([':usuario' => $dados['usuario_criador_id'], 
+                           ':titulo' => trim($dados['titulo']), 
+                           ':descricao' => trim($dados['descricao']), 
+                           ':inicio' => $dados['inicio'], 
+                           ':fim' => $dados['fim'], 
+                           ':localizacao' => trim($dados['localizacao']), 
+                           ':endereco' => trim($dados['endereco']), 
+                           ':categoria' => trim($dados['categoria']), 
+                           ':custo' => $dados['custo'] === '' ? 0 : $dados['custo'], 
+                           ':limite' => $dados['limite_participantes'] === '' ? null : $dados['limite_participantes'], 
+                           ':exibir_nome' => !empty($dados['exibir_nome_criador']) ? 1 : 0]);
+        return (int) Banco::conexao()->lastInsertId();
+    }
+
+    public static function listarAtivos(): array
+    {
+        return Banco::conexao()->query('SELECT e.*, 
+                                               u.nome_completo, 
+                                               (SELECT COUNT(*) 
+                                                  FROM participacoes p 
+                                                 WHERE p.evento_id = e.id 
+                                                   AND p.status = "confirmada") AS participantes 
+                                          FROM eventos e 
+                                    INNER JOIN usuarios u ON u.id = e.usuario_criador_id 
+                                         WHERE e.status = "ativo" 
+                                      ORDER BY e.inicio ASC')->fetchAll();
+    }
+
+    public static function buscar(int $id): ?array
+    {
+        $comando = Banco::conexao()->prepare('SELECT e.*, 
+                                               u.nome_completo, 
+                                               (SELECT COUNT(*) 
+                                                  FROM participacoes p 
+                                                 WHERE p.evento_id = e.id 
+                                                   AND p.status = "confirmada") AS participantes 
+                                          FROM eventos e 
+                                    INNER JOIN usuarios u ON u.id = e.usuario_criador_id 
+                                         WHERE e.id = :id');
+        $comando->execute([':id' => $id]); return $comando->fetch() ?: null;
+    }
+
+    public static function listarDoUsuario(int $usuarioId): array
+    {
+        $comando = Banco::conexao()->prepare('SELECT e.*, 
+                                                     "criador" AS tipo_relacao, 
+                                                     NULL AS status_participacao 
+                                                FROM eventos e 
+                                               WHERE e.usuario_criador_id = :id 
+                                               UNION ALL
+                                              SELECT e.*, 
+                                                     "participante" AS tipo_relacao, 
+                                                     p.status AS status_participacao 
+                                                FROM eventos e 
+                                          INNER JOIN participacoes p ON p.evento_id = e.id 
+                                               WHERE p.usuario_id = :id2 
+                                            ORDER BY inicio DESC');
+        $comando->execute([':id' => $usuarioId, ':id2' => $usuarioId]); return $comando->fetchAll();
+    }
+}
+
+
+================================================================================
+ARQUIVO: Model\Historico.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../Configuracao/Banco.php';
+
+final class Historico
+{
+    public static function adicionar(int $usuarioId, int $eventoId, string $acao): void
+    {
+        $comando = Banco::conexao()->prepare(
+            'INSERT INTO historico (usuario_id, evento_id, acao)
+             VALUES (:usuario, :evento, :acao)'
+        );
+        $comando->execute([
+            ':usuario' => $usuarioId,
+            ':evento' => $eventoId,
+            ':acao' => $acao,
+        ]);
+    }
+
+    public static function listarDoUsuario(int $usuarioId): array
+    {
+        $comando = Banco::conexao()->prepare(
+            'SELECT h.*, e.titulo
+               FROM historico h
+              INNER JOIN eventos e ON e.id = h.evento_id
+              WHERE h.usuario_id = :id
+              ORDER BY h.criado_em DESC'
+        );
+        $comando->execute([':id' => $usuarioId]);
+        return $comando->fetchAll();
+    }
+}
+
+
+================================================================================
+ARQUIVO: Model\Participacao.php
+================================================================================
+
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../Configuracao/Banco.php';
+
+final class Participacao
+{
+    public static function situacao(int $usuarioId, int $eventoId): ?string 
+    { 
+        $c = Banco::conexao()->prepare('SELECT status 
+                                          FROM participacoes 
+                                         WHERE usuario_id = :usuario 
+                                           AND evento_id = :evento 
+                                         LIMIT 1'); 
+        $c->execute([':usuario' => $usuarioId, ':evento' => $eventoId]); 
+        
+        $r = $c->fetchColumn(); 
+
+        return $r === false ? null : (string)$r; 
+    }
+
+    public static function confirmar(int $usuarioId, int $eventoId): void
+    {
+        $c = Banco::conexao()->prepare('SELECT limite_participantes, 
+                                               status, 
+                                               (SELECT COUNT(*) 
+                                                  FROM participacoes 
+                                                 WHERE evento_id = :evento_id 
+                                                   AND status = "confirmada") AS total 
+                                          FROM eventos WHERE id = :id');
+
+        $c->execute([':evento_id' => $eventoId, ':id' => $eventoId]); 
+        $evento = $c->fetch();
+
+        if (!$evento || $evento['status'] !== 'ativo') 
+            throw new RuntimeException('Evento indisponível.');
+
+        if ($evento['limite_participantes'] !== null && $evento['total'] >= $evento['limite_participantes']) 
+            throw new RuntimeException('O limite de participantes foi atingido.');
+        
+        $c = Banco::conexao()->prepare('INSERT INTO participacoes (usuario_id, evento_id, status) 
+                                             VALUES (:usuario, :evento, "confirmada") 
+                                                 ON DUPLICATE KEY UPDATE status = "confirmada", atualizado_em = NOW()'); 
+                                        $c->execute([':usuario' => $usuarioId, ':evento' => $eventoId]);
+    }
+
+    public static function cancelar(int $usuarioId, int $eventoId): void 
+    { 
+        $c = Banco::conexao()->prepare('UPDATE participacoes 
+                                           SET status = "cancelada", atualizado_em = NOW() 
+                                         WHERE usuario_id = :usuario AND evento_id = :evento'); 
+        $c->execute([':usuario' => $usuarioId, ':evento' => $eventoId]); 
+    }
+}
+
+
+================================================================================
+ARQUIVO: Model\Usuario.php
+================================================================================
+
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../Configuracao/Banco.php';
+
+final class Usuario
+{
+    public static function dataNascimentoValida(string $dataNascimento): bool
+    {
+        $data = DateTimeImmutable::createFromFormat('!Y-m-d', $dataNascimento);
+        $erros = DateTimeImmutable::getLastErrors();
+
+        if (
+            $data === false
+            || ($erros !== false && ($erros['warning_count'] > 0 || $erros['error_count'] > 0))
+        ) {
+            return false;
+        }
+
+        $hoje = new DateTimeImmutable('today');
+
+        if ($data > $hoje) {
+            return false;
+        }
+
+        return $data->diff($hoje)->y >= 16;
+    }
+
+    public static function criar(array $dados): int
+    {
+        if (!self::dataNascimentoValida($dados['data_nascimento'])) {
+            //InvalidArgumentException é um método nativo do PHP
+            throw new InvalidArgumentException(
+                'O cadastro é permitido somente para pessoas com 16 anos ou mais.'
+            );
+        }
+
+        $comando = Banco::conexao()->prepare(
+            'INSERT INTO usuarios (nome_completo, data_nascimento, telefone, email, senha, aceitou_termos_em)
+             VALUES (:nome, :nascimento, :telefone, :email, :senha, NOW())'
+        );
+        $comando->execute([
+            ':nome' => trim($dados['nome_completo']),
+            ':nascimento' => $dados['data_nascimento'],
+            ':telefone' => trim($dados['telefone']),
+            ':email' => strtolower(trim($dados['email'])),
+            ':senha' => password_hash($dados['senha'], PASSWORD_DEFAULT),
+        ]);
+
+        return (int) Banco::conexao()->lastInsertId();
+    }
+
+    public static function buscarPorEmail(string $email): ?array
+    {
+        $comando = Banco::conexao()->prepare('SELECT * FROM usuarios WHERE email = :email LIMIT 1');
+        $comando->execute([':email' => strtolower(trim($email))]);
+
+        return $comando->fetch() ?: null;
+    }
+
+    public static function buscar(int $id): ?array
+    {
+        $comando = Banco::conexao()->prepare(
+            'SELECT * FROM usuarios WHERE id = :id LIMIT 1'
+        );
+        $comando->execute([':id' => $id]);
+
+        return $comando->fetch() ?: null;
+    }
+}
+
+
+================================================================================
+ARQUIVO: painel.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/EventoController.php';
+
+(new EventoController())->painel();
+
+
+================================================================================
+ARQUIVO: participar.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/ParticipacaoController.php';
+
+(new ParticipacaoController())->executar();
+
+
+================================================================================
+ARQUIVO: public\style.css
+================================================================================
+
+:root {
+    font-family: Arial, sans-serif;
+    color: #243044;
+    background: #f4f7fb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #175cd3; text-decoration: none; }
+
+header {
+    background: #173b67;
+    color: #fff;
+    padding: 18px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header strong { font-size: 1.4rem; }
+nav { display: flex; gap: 18px; align-items: center; }
+header a { color: #fff; }
+.container, .formulario { max-width: 1100px; margin: 35px auto; padding: 0 20px; }
+.auth-card { max-width: 430px; margin: 8vh auto; background: #fff; padding: 35px; border-radius: 14px; box-shadow: 0 8px 30px #173b6720; }
+.auth-card.largo, .formulario { max-width: 650px; }
+.auth-card h1 { text-align: center; color: #173b67; margin-bottom: 5px; }
+.subtitle { text-align: center; color: #65758b; margin-top: 0; }
+.formulario { background: #fff; padding: 32px; border-radius: 14px; }
+form { display: grid; gap: 15px; }
+label { display: grid; gap: 6px; font-weight: bold; }
+input, textarea { font: inherit; padding: 11px; border: 1px solid #cbd5e1; border-radius: 7px; }
+textarea { min-height: 110px; resize: vertical; }
+button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17px; border-radius: 7px; font-weight: bold; cursor: pointer; text-align: center; display: inline-block; }
+.botao.secundario { background: #e8eef8; color: #173b67; width: 100%; }
+.botao.perigo, button.perigo { background: #b42318; }
+.centralizar { text-align: center; }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.cartao { background: #fff; padding: 22px; border-radius: 12px; box-shadow: 0 2px 10px #173b6714; }
+.cartao h2 { margin: 10px 0; }
+.etiqueta { color: #1769d2; font-weight: bold; }
+.suave { color: #64748b; }
+.alert { padding: 12px; border-radius: 7px; margin-bottom: 15px; background: #e8eef8; }
+.erro { background: #fee2e2; color: #991b1b; }
+.sucesso { background: #dcfce7; color: #166534; }
+.marcacao { display: flex; align-items: center; gap: 8px; }
+.marcacao input { width: auto; }
+.duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.linha-historico { background: #fff; padding: 15px; margin: 9px 0; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+
+@media (max-width: 650px) {
+    header { align-items: flex-start; gap: 12px; flex-direction: column; }
+    nav { flex-wrap: wrap; }
+    .duas-colunas, .linha-historico { grid-template-columns: 1fr; display: grid; }
+}
+
+
+================================================================================
+ARQUIVO: README.md
+================================================================================
+
+# Bora lá
+
+O Bora lá é um sistema escolar para criação, divulgação e participação em
+eventos da região. O projeto foi desenvolvido em PHP puro, com orientação a
+objetos, arquitetura MVC e banco de dados MySQL.
+
+## Como funciona
+
+O usuário realiza o cadastro, aceita os termos de uso e acessa o sistema por
+meio do login. Depois, pode consultar os eventos disponíveis, criar seus
+próprios eventos, confirmar participação e consultar seu histórico.
+
+O criador define os dados do evento, o custo informativo, o limite de
+participantes e se deseja exibir seu nome como organizador. O sistema não
+realiza pagamentos.
+
+## Principais recursos utilizados
+
+- Classes e métodos para aplicar orientação a objetos;
+- Separação entre `Model`, `Controller` e `View`;
+- `PDO` e consultas preparadas para acesso ao MySQL;
+- Sessões PHP para controlar o login;
+- `password_hash()` e `password_verify()` para proteger senhas;
+- Validações de formulário, idade mínima e datas de eventos;
+- Funções auxiliares para escapar dados exibidos no HTML;
+- Comentários no código para explicar métodos como `renderizar()` e o uso de
+  `compact()`.
+
+## XAMPP e MySQL
+
+O projeto foi preparado para execução local pelo XAMPP. É necessário iniciar o
+Apache e o MySQL pelo painel do XAMPP. Depois, importe o arquivo
+[`Storage/schema.sql`](Storage/schema.sql) no phpMyAdmin.
+
+As configurações da conexão estão em
+[`Configuracao/configuracao.php`](Configuracao/configuracao.php), e a conexão
+com o banco é centralizada em [`Configuracao/Banco.php`](Configuracao/Banco.php).
+
+## Estrutura resumida
+
+- `Controller/`: recebe as requisições e coordena as regras da aplicação;
+- `Model/`: contém as classes que acessam e manipulam os dados;
+- `View/`: contém as páginas HTML exibidas ao usuário;
+- `Configuracao/`: configurações gerais e conexão com o banco;
+- `Storage/`: estrutura inicial do banco de dados;
+- `public/`: estilos CSS.
+
+## Execução
+
+Com o projeto dentro da pasta `htdocs` do XAMPP, acesse:
+
+```text
+http://localhost/projetos/sistema/login.php
+```
+
+
+================================================================================
+ARQUIVO: Storage\schema.sql
+================================================================================
+
+CREATE DATABASE IF NOT EXISTS bora_la CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE bora_la;
+
+CREATE TABLE usuarios (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nome_completo VARCHAR(150) NOT NULL,
+    data_nascimento DATE NOT NULL,
+    telefone VARCHAR(30) NOT NULL,
+    email VARCHAR(190) NOT NULL UNIQUE,
+    senha VARCHAR(255) NOT NULL,
+    aceitou_termos_em DATETIME NOT NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE eventos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_criador_id INT UNSIGNED NOT NULL,
+    titulo VARCHAR(150) NOT NULL,
+    descricao TEXT NOT NULL,
+    inicio DATETIME NOT NULL,
+    fim DATETIME NOT NULL,
+    localizacao VARCHAR(150) NOT NULL,
+    endereco VARCHAR(255) NOT NULL,
+    categoria VARCHAR(80) NOT NULL,
+    custo DECIMAL(10,2) NOT NULL DEFAULT 0,
+    limite_participantes INT UNSIGNED NULL,
+    exibir_nome_criador TINYINT(1) NOT NULL DEFAULT 1,
+    status ENUM('ativo','cancelado','encerrado') NOT NULL DEFAULT 'ativo',
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_evento_usuario FOREIGN KEY (usuario_criador_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE participacoes (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    evento_id INT UNSIGNED NOT NULL,
+    status ENUM('confirmada','cancelada') NOT NULL DEFAULT 'confirmada',
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_usuario_evento (usuario_id, evento_id),
+    CONSTRAINT fk_participacao_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
+    CONSTRAINT fk_participacao_evento FOREIGN KEY (evento_id) REFERENCES eventos(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE historico (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    evento_id INT UNSIGNED NOT NULL,
+    acao VARCHAR(50) NOT NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_historico_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
+    CONSTRAINT fk_historico_evento FOREIGN KEY (evento_id) REFERENCES eventos(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE termos_uso (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    versao VARCHAR(20) NOT NULL,
+    texto LONGTEXT NOT NULL,
+    ativo TINYINT(1) NOT NULL DEFAULT 1,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+
+INSERT INTO termos_uso (versao, texto) VALUES ('1.0', 'O Bora lá é uma ferramenta de divulgação e organização de eventos. O sistema não organiza, fiscaliza ou garante a realização dos eventos. Cada usuário é responsável pelas informações publicadas, por sua conduta e por sua participação nos eventos. O sistema não se responsabiliza por acidentes, danos, fraudes, conflitos, atrasos, cancelamentos, prejuízos ou quaisquer ocorrências relacionadas aos eventos. O usuário declara que verificará as informações diretamente com o organizador e não publicará conteúdo ilegal, enganoso, ofensivo ou discriminatório. Os dados pessoais serão tratados para permitir o funcionamento do sistema, conforme a legislação aplicável.');
+
+
+================================================================================
+ARQUIVO: termos.php
+================================================================================
+
+<?php
+
+require_once __DIR__ . '/Controller/TermosController.php';
+
+(new TermosController())->executar();
+
+
+================================================================================
+ARQUIVO: View\cadastro.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cadastro - <?= APP_NAME ?></title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <main class="auth-card largo">
+        <h1>Crie sua conta</h1>
+
+        <?php if ($erro): ?>
+            <div class="alert erro"><?= escapar($erro) ?></div>
+        <?php endif; ?>
+
+        <form method="post">
+            <label>
+                Nome completo
+                <input
+                    name="nome_completo"
+                    value="<?= escapar($dados['nome_completo'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Data de nascimento
+                <input
+                    type="date"
+                    name="data_nascimento"
+                    value="<?= escapar($dados['data_nascimento'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Telefone
+                <input
+                    name="telefone"
+                    value="<?= escapar($dados['telefone'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                E-mail
+                <input
+                    type="email"
+                    name="email"
+                    value="<?= escapar($dados['email'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Senha
+                <input type="password" name="senha" minlength="6" required>
+            </label>
+
+            <label class="marcacao">
+                <input
+                    type="checkbox"
+                    name="aceite"
+                    value="1"
+                    <?= !empty($dados['aceite']) ? 'checked' : '' ?>
+                    required
+                >
+                Li e aceito os <a href="termos.php" target="_blank">termos de uso</a>.
+            </label>
+
+            <button type="submit">Criar cadastro</button>
+        </form>
+
+        <p class="centralizar">
+            <a href="login.php">Voltar para o login</a>
+        </p>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\criar-evento.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Criar evento</title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <header>
+        <strong>Bora lá</strong>
+        <nav>
+            <a href="painel.php">Eventos</a>
+            <a href="logout.php">Sair</a>
+        </nav>
+    </header>
+
+    <main class="formulario">
+        <h1>Criar evento</h1>
+
+        <?php if ($erro): ?>
+            <div class="alert erro"><?= escapar($erro) ?></div>
+        <?php endif; ?>
+
+        <form method="post">
+            <label>
+                Título*
+                <input
+                    name="titulo"
+                    value="<?= escapar($dados['titulo'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Descrição*
+                <textarea name="descricao" required><?= escapar($dados['descricao'] ?? '') ?></textarea>
+            </label>
+
+            <div class="duas-colunas">
+                <label>
+                    Início*
+                    <input
+                        type="datetime-local"
+                        name="inicio"
+                        value="<?= escapar($dados['inicio'] ?? '') ?>"
+                        required
+                    >
+                </label>
+
+                <label>
+                    Fim*
+                    <input
+                        type="datetime-local"
+                        name="fim"
+                        value="<?= escapar($dados['fim'] ?? '') ?>"
+                        required
+                    >
+                </label>
+            </div>
+
+            <label>
+                Localização / cidade*
+                <input
+                    name="localizacao"
+                    value="<?= escapar($dados['localizacao'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Endereço*
+                <input
+                    name="endereco"
+                    value="<?= escapar($dados['endereco'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <label>
+                Categoria*
+                <input
+                    name="categoria"
+                    value="<?= escapar($dados['categoria'] ?? '') ?>"
+                    required
+                >
+            </label>
+
+            <div class="duas-colunas">
+                <label>
+                    Custo (R$)
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        name="custo"
+                        value="<?= escapar($dados['custo'] ?? '0') ?>"
+                    >
+                </label>
+
+                <label>
+                    Limite de participantes
+                    <input
+                        type="number"
+                        min="1"
+                        name="limite_participantes"
+                        value="<?= escapar($dados['limite_participantes'] ?? '') ?>"
+                    >
+                </label>
+            </div>
+
+            <label class="marcacao">
+                <input
+                    type="checkbox"
+                    name="exibir_nome_criador"
+                    value="1"
+                    <?= !isset($dados['exibir_nome_criador']) || $dados['exibir_nome_criador'] ? 'checked' : '' ?>
+                >
+                Exibir meu nome como organizador
+            </label>
+
+            <button type="submit">Publicar evento</button>
+        </form>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\historico.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Histórico</title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <header>
+        <strong>Bora lá</strong>
+        <nav>
+            <a href="painel.php">Eventos</a>
+            <a href="criar-evento.php">Criar evento</a>
+            <a href="logout.php">Sair</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Meu histórico</h1>
+        <h2>Meus eventos</h2>
+
+        <?php foreach ($eventos as $evento): ?>
+            <article class="linha-historico">
+                <b><?= escapar($evento['titulo']) ?></b>
+                <span>
+                    <?= escapar($evento['tipo_relacao']) ?> —
+                    <?= escapar($evento['status_participacao'] ?? 'publicado') ?>
+                </span>
+            </article>
+        <?php endforeach; ?>
+
+        <h2>Ações registradas</h2>
+
+        <?php foreach ($historico as $item): ?>
+            <article class="linha-historico">
+                <b><?= escapar($item['titulo']) ?></b>
+                <span>
+                    <?= escapar($item['acao']) ?> em
+                    <?= date('d/m/Y H:i', strtotime($item['criado_em'])) ?>
+                </span>
+            </article>
+        <?php endforeach; ?>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\login.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= APP_NAME ?></title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <main class="auth-card">
+        <h1>Bora lá</h1>
+        <p class="subtitle">Eventos da sua região</p>
+
+        <?php if ($mensagem = obterMensagem()): ?>
+            <div class="alert <?= escapar($mensagem['tipo']) ?>">
+                <?= escapar($mensagem['texto']) ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($erro): ?>
+            <div class="alert erro"><?= escapar($erro) ?></div>
+        <?php endif; ?>
+
+        <form method="post">
+            <label>
+                E-mail
+                <input type="email" name="email" required>
+            </label>
+
+            <label>
+                Senha
+                <input type="password" name="senha" required>
+            </label>
+
+            <label>
+                Data de nascimento
+                <input type="date" name="data_nascimento" required>
+            </label>
+
+            <button type="submit">Entrar</button>
+        </form>
+
+        <p class="centralizar">Ainda não tem cadastro?</p>
+        <a class="botao secundario" href="cadastro.php">Cadastrar</a>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\painel.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Eventos - <?= APP_NAME ?></title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <header>
+        <strong>Bora lá</strong>
+        <nav>
+            <span>Olá, <?= escapar($usuario['nome_completo']) ?></span>
+            <a href="criar-evento.php">Criar evento</a>
+            <a href="historico.php">Meu histórico</a>
+            <a href="logout.php">Sair</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Eventos da região</h1>
+
+        <?php if ($mensagem): ?>
+            <div class="alert <?= escapar($mensagem['tipo']) ?>">
+                <?= escapar($mensagem['texto']) ?>
+            </div>
+        <?php endif; ?>
+
+        <section class="grade">
+            <?php foreach ($eventos as $evento): ?>
+                <article class="cartao">
+                    <span class="etiqueta"><?= escapar($evento['categoria']) ?></span>
+                    <h2><?= escapar($evento['titulo']) ?></h2>
+
+                    <p><?= nl2br(escapar($evento['descricao'])) ?></p>
+                    <p>
+                        <b>Quando:</b>
+                        <?= date('d/m/Y H:i', strtotime($evento['inicio'])) ?>
+                        até <?= date('d/m/Y H:i', strtotime($evento['fim'])) ?>
+                    </p>
+                    <p>
+                        <b>Onde:</b>
+                        <?= escapar($evento['localizacao']) ?> —
+                        <?= escapar($evento['endereco']) ?>
+                    </p>
+                    <p>
+                        <b>Custo:</b>
+                        <?= (float) $evento['custo'] > 0
+                            ? 'R$ ' . number_format((float) $evento['custo'], 2, ',', '.')
+                            : 'Gratuito' ?>
+                    </p>
+                    <p>
+                        <b>Participantes:</b>
+                        <?= (int) $evento['participantes'] ?>
+                        <?= $evento['limite_participantes']
+                            ? ' / ' . (int) $evento['limite_participantes']
+                            : '' ?>
+                    </p>
+                    <p class="suave">
+                        Organizador:
+                        <?= $evento['exibir_nome_criador']
+                            ? escapar($evento['nome_completo'])
+                            : 'não identificado' ?>
+                    </p>
+
+                    <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
+                        Ver participação
+                    </a>
+                </article>
+            <?php endforeach; ?>
+        </section>
+
+        <?php if (!$eventos): ?>
+            <p>Nenhum evento cadastrado ainda.</p>
+        <?php endif; ?>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\participar.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Participação</title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <header>
+        <strong>Bora lá</strong>
+        <nav>
+            <a href="painel.php">Eventos</a>
+            <a href="logout.php">Sair</a>
+        </nav>
+    </header>
+
+    <main class="formulario">
+        <h1><?= escapar($evento['titulo']) ?></h1>
+        <p><?= nl2br(escapar($evento['descricao'])) ?></p>
+        <p>
+            <b>Data:</b>
+            <?= date('d/m/Y H:i', strtotime($evento['inicio'])) ?>
+            até <?= date('d/m/Y H:i', strtotime($evento['fim'])) ?>
+        </p>
+        <p>
+            <b>Local:</b>
+            <?= escapar($evento['localizacao']) ?> —
+            <?= escapar($evento['endereco']) ?>
+        </p>
+        <p>
+            <b>Vagas:</b>
+            <?= (int) $evento['participantes'] ?>
+            <?= $evento['limite_participantes']
+                ? ' / ' . (int) $evento['limite_participantes']
+                : '' ?>
+        </p>
+
+        <?php if ($situacao === 'confirmada'): ?>
+            <div class="alert sucesso">Sua participação está confirmada.</div>
+            <form method="post">
+                <input type="hidden" name="acao" value="cancelar">
+                <button type="submit" class="perigo">Cancelar participação</button>
+            </form>
+        <?php elseif ($situacao === 'cancelada'): ?>
+            <div class="alert">Sua participação foi cancelada.</div>
+            <form method="post">
+                <input type="hidden" name="acao" value="confirmar">
+                <button type="submit">Confirmar novamente</button>
+            </form>
+        <?php else: ?>
+            <form method="post">
+                <input type="hidden" name="acao" value="confirmar">
+                <button type="submit">Confirmar participação</button>
+            </form>
+        <?php endif; ?>
+    </main>
+</body>
+</html>
+
+
+================================================================================
+ARQUIVO: View\termos.php
+================================================================================
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Termos de uso</title>
+    <link rel="stylesheet" href="public/style.css">
+</head>
+<body>
+    <main class="formulario">
+        <h1>Termos de uso</h1>
+
+        <p>
+            O Bora lá é uma ferramenta de divulgação e organização de eventos.
+            O sistema não organiza, fiscaliza ou garante a realização dos eventos.
+        </p>
+
+        <p>
+            Cada usuário é responsável pelas informações publicadas, por sua
+            conduta e por sua participação nos eventos. O sistema não se
+            responsabiliza por acidentes, danos, fraudes, conflitos, atrasos,
+            cancelamentos, prejuízos ou quaisquer ocorrências relacionadas aos eventos.
+        </p>
+
+        <p>
+            O usuário declara que verificará as informações diretamente com o
+            organizador e não publicará conteúdo ilegal, enganoso, ofensivo ou discriminatório.
+        </p>
+
+        <p>
+            Os dados pessoais serão tratados para permitir o funcionamento do sistema,
+            conforme a legislação aplicável. Este termo é uma versão inicial para fins
+            acadêmicos e não substitui revisão jurídica.
+        </p>
+    </main>
+</body>
+</html>
+
+
