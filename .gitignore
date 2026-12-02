@@ -1,0 +1,16 @@
+# Configurações locais e credenciais
+.env
+.env.*
+
+# Arquivos temporários do sistema operacional e editores
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Dependências e caches
+vendor/
+node_modules/
+
+# Logs
+*.log

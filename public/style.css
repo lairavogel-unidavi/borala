@@ -1,0 +1,54 @@
+:root {
+    font-family: Arial, sans-serif;
+    color: #243044;
+    background: #f4f7fb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #175cd3; text-decoration: none; }
+
+header {
+    background: #173b67;
+    color: #fff;
+    padding: 18px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header strong { font-size: 1.4rem; }
+nav { display: flex; gap: 18px; align-items: center; }
+header a { color: #fff; }
+.container, .formulario { max-width: 1100px; margin: 35px auto; padding: 0 20px; }
+.auth-card { max-width: 430px; margin: 8vh auto; background: #fff; padding: 35px; border-radius: 14px; box-shadow: 0 8px 30px #173b6720; }
+.auth-card.largo, .formulario { max-width: 650px; }
+.auth-card h1 { text-align: center; color: #173b67; margin-bottom: 5px; }
+.subtitle { text-align: center; color: #65758b; margin-top: 0; }
+.formulario { background: #fff; padding: 32px; border-radius: 14px; }
+form { display: grid; gap: 15px; }
+label { display: grid; gap: 6px; font-weight: bold; }
+input, textarea { font: inherit; padding: 11px; border: 1px solid #cbd5e1; border-radius: 7px; }
+textarea { min-height: 110px; resize: vertical; }
+button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17px; border-radius: 7px; font-weight: bold; cursor: pointer; text-align: center; display: inline-block; }
+.botao.secundario { background: #e8eef8; color: #173b67; width: 100%; }
+.botao.perigo, button.perigo { background: #b42318; }
+.centralizar { text-align: center; }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.cartao { background: #fff; padding: 22px; border-radius: 12px; box-shadow: 0 2px 10px #173b6714; }
+.cartao h2 { margin: 10px 0; }
+.etiqueta { color: #1769d2; font-weight: bold; }
+.suave { color: #64748b; }
+.alert { padding: 12px; border-radius: 7px; margin-bottom: 15px; background: #e8eef8; }
+.erro { background: #fee2e2; color: #991b1b; }
+.sucesso { background: #dcfce7; color: #166534; }
+.marcacao { display: flex; align-items: center; gap: 8px; }
+.marcacao input { width: auto; }
+.duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.linha-historico { background: #fff; padding: 15px; margin: 9px 0; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+
+@media (max-width: 650px) {
+    header { align-items: flex-start; gap: 12px; flex-direction: column; }
+    nav { flex-wrap: wrap; }
+    .duas-colunas, .linha-historico { grid-template-columns: 1fr; display: grid; }
+}
