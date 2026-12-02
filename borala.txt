@@ -804,7 +804,7 @@ form { display: grid; gap: 15px; }
 label { display: grid; gap: 6px; font-weight: bold; }
 input, textarea { font: inherit; padding: 11px; border: 1px solid #cbd5e1; border-radius: 7px; }
 textarea { min-height: 110px; resize: vertical; }
-button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17px; border-radius: 7px; font-weight: bold; cursor: pointer; text-align: center; display: inline-block; }
+button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17px; border-radius: 7px; font: inherit; font-weight: bold; cursor: pointer; text-align: center; display: inline-block; }
 .botao.secundario { background: #e8eef8; color: #173b67; width: 100%; }
 .botao.perigo, button.perigo { background: #b42318; }
 .centralizar { text-align: center; }
