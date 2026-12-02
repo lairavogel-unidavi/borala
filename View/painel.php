@@ -31,7 +31,6 @@
                 <article class="cartao">
                     <span class="etiqueta"><?= escapar($evento['categoria']) ?></span>
                     <h2><?= escapar($evento['titulo']) ?></h2>
-
                     <p><?= nl2br(escapar($evento['descricao'])) ?></p>
                     <p>
                         <b>Quando:</b>
@@ -63,18 +62,28 @@
                             : 'não identificado' ?>
                     </p>
 
-                    <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
-                        Ver participação
-                    </a>
+                    <div class="acoes-evento">
+                        <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
+                            Ver participação
+                        </a>
 
-                    <?php if ((int) $evento['usuario_criador_id'] === (int) $usuario['id']): ?>
-                        <form method="post" action="cancelar-evento.php" class="formulario-cancelamento">
-                            <input type="hidden" name="evento_id" value="<?= (int) $evento['id'] ?>">
-                            <button type="submit" class="perigo">
-                                Cancelar evento
-                            </button>
-                        </form>
-                    <?php endif; ?>
+                        <?php if ((int) $evento['usuario_criador_id'] === (int) $usuario['id']): ?>
+                            <form
+                                method="post"
+                                action="cancelar-evento.php"
+                                class="formulario-cancelamento"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="evento_id"
+                                    value="<?= (int) $evento['id'] ?>"
+                                >
+                                <button type="submit" class="perigo">
+                                    Cancelar evento
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 </article>
             <?php endforeach; ?>
         </section>

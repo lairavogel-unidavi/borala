@@ -46,10 +46,13 @@ button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17p
 .marcacao input { width: auto; }
 .duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
 .linha-historico { background: #fff; padding: 15px; margin: 9px 0; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+.acoes-evento { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.formulario-cancelamento { display: inline; margin: 0; }
 .formulario-cancelamento { margin-top: 10px; }
 
 @media (max-width: 650px) {
     header { align-items: flex-start; gap: 12px; flex-direction: column; }
     nav { flex-wrap: wrap; }
     .duas-colunas, .linha-historico { grid-template-columns: 1fr; display: grid; }
+    .acoes-evento { align-items: stretch; flex-direction: column; }
 }

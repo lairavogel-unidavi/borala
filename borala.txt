@@ -820,12 +820,15 @@ button, .botao { border: 0; background: #1769d2; color: white; padding: 12px 17p
 .marcacao input { width: auto; }
 .duas-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
 .linha-historico { background: #fff; padding: 15px; margin: 9px 0; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+.acoes-evento { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.formulario-cancelamento { display: inline; margin: 0; }
 .formulario-cancelamento { margin-top: 10px; }
 
 @media (max-width: 650px) {
     header { align-items: flex-start; gap: 12px; flex-direction: column; }
     nav { flex-wrap: wrap; }
     .duas-colunas, .linha-historico { grid-template-columns: 1fr; display: grid; }
+    .acoes-evento { align-items: stretch; flex-direction: column; }
 }
 
 
@@ -1335,7 +1338,6 @@ ARQUIVO: View\painel.php
                 <article class="cartao">
                     <span class="etiqueta"><?= escapar($evento['categoria']) ?></span>
                     <h2><?= escapar($evento['titulo']) ?></h2>
-
                     <p><?= nl2br(escapar($evento['descricao'])) ?></p>
                     <p>
                         <b>Quando:</b>
@@ -1367,18 +1369,28 @@ ARQUIVO: View\painel.php
                             : 'não identificado' ?>
                     </p>
 
-                    <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
-                        Ver participação
-                    </a>
+                    <div class="acoes-evento">
+                        <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
+                            Ver participação
+                        </a>
 
-                    <?php if ((int) $evento['usuario_criador_id'] === (int) $usuario['id']): ?>
-                        <form method="post" action="cancelar-evento.php" class="formulario-cancelamento">
-                            <input type="hidden" name="evento_id" value="<?= (int) $evento['id'] ?>">
-                            <button type="submit" class="perigo">
-                                Cancelar evento
-                            </button>
-                        </form>
-                    <?php endif; ?>
+                        <?php if ((int) $evento['usuario_criador_id'] === (int) $usuario['id']): ?>
+                            <form
+                                method="post"
+                                action="cancelar-evento.php"
+                                class="formulario-cancelamento"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="evento_id"
+                                    value="<?= (int) $evento['id'] ?>"
+                                >
+                                <button type="submit" class="perigo">
+                                    Cancelar evento
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 </article>
             <?php endforeach; ?>
         </section>
