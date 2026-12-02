@@ -1,0 +1,183 @@
+PLANEJAMENTO DO PROJETO BORA LÁ
+================================
+
+1. IDENTIFICAÇÃO DO PROJETO
+
+Nome: Bora lá
+Tipo: Sistema web local para criação, divulgação e participação em eventos.
+Finalidade: Projeto escolar desenvolvido para aplicar conceitos de PHP, orientação a objetos, arquitetura MVC e banco de dados MySQL.
+
+
+2. OBJETIVO GERAL
+
+Desenvolver um sistema simples para que usuários possam cadastrar eventos da
+região, consultar eventos disponíveis, demonstrar interesse por meio de uma
+participação e acompanhar suas atividades em um histórico.
+
+O sistema não realiza pagamentos. O custo informado no evento tem apenas
+finalidade informativa.
+
+
+3. ESCOPO DO SISTEMA
+
+O sistema deve permitir:
+
+- Cadastrar usuários com nome completo, data de nascimento, telefone, e-mail e senha;
+- Impedir cadastros com e-mail duplicado;
+- Impedir cadastros de menores de 16 anos;
+- Exigir o aceite dos termos de uso;
+- Realizar login usando e-mail, senha e data de nascimento;
+- Criar e publicar eventos imediatamente;
+- Informar título, descrição, período, local, endereço, categoria e custo;
+- Definir limite de participantes;
+- Escolher se o nome do organizador será exibido;
+- Confirmar e cancelar participações;
+- Cancelar eventos criados pelo próprio usuário;
+- Impedir novas participações em eventos cancelados;
+- Consultar eventos criados e eventos dos quais o usuário participou;
+- Registrar ações importantes no histórico.
+
+
+4. REGRAS DE NEGÓCIO
+
+4.1 Usuários
+
+- O e-mail deve ser único no banco de dados.
+- A senha deve ser armazenada utilizando hash, nunca em texto puro.
+- A idade mínima para cadastro é de 16 anos completos.
+- A data de nascimento não pode ser futura.
+- O aceite dos termos de uso é obrigatório.
+
+4.2 Login
+
+- O acesso depende da combinação correta de e-mail, senha e data de nascimento.
+- O usuário autenticado possui uma sessão PHP ativa.
+- O usuário pode encerrar sua sessão pelo logout.
+
+4.3 Eventos
+
+- O evento deve possuir título, descrição, início, fim, localização, endereço e categoria.
+- A data de início não pode ser anterior ao momento atual.
+- A data de fim deve ser posterior à data de início.
+- O custo não pode ser negativo.
+- O limite de participantes, quando informado, não pode ser negativo.
+- O evento aparece imediatamente na lista após seu cadastro.
+- Apenas o criador pode cancelar o próprio evento.
+- Um evento cancelado não aceita novas participações.
+- O cancelamento é registrado no histórico.
+- O nome do criador pode ser exibido ou ocultado individualmente em cada evento.
+
+4.4 Participações
+
+- O mesmo usuário não pode possuir duas participações simultâneas no mesmo evento.
+- O limite de vagas deve ser respeitado.
+- Participações podem ser confirmadas ou canceladas.
+- Eventos cancelados não podem receber novas confirmações.
+
+
+5. ARQUITETURA DO PROJETO
+
+O sistema utiliza uma organização baseada no padrão MVC:
+
+- Model: classes responsáveis pelo acesso e manipulação dos dados do banco.
+- View: páginas responsáveis pela apresentação das informações ao usuário.
+- Controller: classes responsáveis por receber as requisições, validar os dados e coordenar Models e Views.
+
+Principais pastas:
+
+- Controller/: controladores das funcionalidades do sistema;
+- Model/: classes Usuario, Evento, Participacao e Historico;
+- View/: páginas HTML e PHP exibidas ao usuário;
+- Configuracao/: configurações gerais e conexão com o banco;
+- Storage/: script SQL de criação do banco;
+- public/: arquivo de estilos CSS.
+
+
+6. BANCO DE DADOS
+
+As tabelas principais são:
+
+- usuarios: armazena os dados básicos dos usuários;
+- eventos: armazena os dados dos eventos e seu criador;
+- participacoes: relaciona usuários e eventos;
+- historico: registra ações realizadas pelos usuários;
+- termos_uso: armazena a versão inicial dos termos do sistema.
+
+O banco é criado pelo arquivo Storage/schema.sql e a conexão é centralizada
+na classe Configuracao/Banco.php. Os dados de conexão ficam em
+Configuracao/configuracao.php.
+
+
+7. TECNOLOGIAS E RECURSOS
+
+- PHP puro;
+- Orientação a objetos;
+- PDO para comunicação com o MySQL;
+- Consultas preparadas para reduzir riscos de SQL Injection;
+- password_hash() e password_verify() para proteção de senhas;
+- Sessões PHP para controle de autenticação;
+- HTML e CSS;
+- MySQL;
+- XAMPP para execução local do Apache e do MySQL;
+- phpMyAdmin para importação e administração do banco.
+
+
+8. ETAPAS DE DESENVOLVIMENTO
+
+1. Levantamento dos objetivos e requisitos do sistema.
+2. Definição das regras de negócio.
+3. Modelagem das entidades e relacionamentos.
+4. Criação do banco de dados MySQL.
+5. Organização da estrutura MVC.
+6. Implementação do cadastro e login.
+7. Implementação da criação e listagem de eventos.
+8. Implementação das participações e do histórico.
+9. Implementação do cancelamento de eventos.
+10. Criação das validações de segurança e consistência.
+11. Ajustes de layout e usabilidade.
+12. Testes locais com Apache, PHP e MySQL pelo XAMPP.
+13. Documentação e publicação do projeto no GitHub.
+
+
+9. TESTES PREVISTOS
+
+- Cadastro com dados válidos;
+- Cadastro com e-mail já existente;
+- Cadastro de usuário menor de 16 anos;
+- Cadastro sem aceite dos termos;
+- Login com dados corretos e incorretos;
+- Criação de evento com datas inválidas;
+- Criação de evento com início anterior ao momento atual;
+- Participação duplicada;
+- Participação após o limite de vagas;
+- Participação em evento cancelado;
+- Cancelamento por usuário que não é o criador;
+- Persistência das informações no histórico;
+- Exibição e ocultação do nome do organizador.
+
+
+10. POSSÍVEIS EVOLUÇÕES
+
+- Recuperação de senha;
+- Edição de eventos;
+- Exclusão ou arquivamento de conta;
+- Busca e filtros por categoria e localização;
+- Página administrativa;
+- Notificações aos participantes;
+- Upload de imagens para os eventos;
+- Integração com mapas;
+- Sistema de avaliação dos eventos;
+- Publicação em um servidor online;
+- Adequação jurídica e revisão dos termos de uso.
+
+
+11. EXECUÇÃO LOCAL
+
+1. Instalar e abrir o XAMPP.
+2. Iniciar os serviços Apache e MySQL.
+3. Criar o banco importando Storage/schema.sql pelo phpMyAdmin.
+4. Manter o projeto dentro da pasta htdocs.
+5. Acessar o sistema pelo endereço:
+
+http://localhost/projetos/sistema/login.php
+
