@@ -66,6 +66,15 @@
                     <a class="botao" href="participar.php?id=<?= (int) $evento['id'] ?>">
                         Ver participação
                     </a>
+
+                    <?php if ((int) $evento['usuario_criador_id'] === (int) $usuario['id']): ?>
+                        <form method="post" action="cancelar-evento.php" class="formulario-cancelamento">
+                            <input type="hidden" name="evento_id" value="<?= (int) $evento['id'] ?>">
+                            <button type="submit" class="perigo">
+                                Cancelar evento
+                            </button>
+                        </form>
+                    <?php endif; ?>
                 </article>
             <?php endforeach; ?>
         </section>

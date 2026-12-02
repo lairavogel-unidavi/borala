@@ -10,6 +10,10 @@ O usuário realiza o cadastro, aceita os termos de uso e acessa o sistema por
 meio do login. Depois, pode consultar os eventos disponíveis, criar seus
 próprios eventos, confirmar participação e consultar seu histórico.
 
+O criador também pode cancelar seus eventos. Eventos cancelados não aparecem
+como disponíveis para novas participações. O sistema não permite criar eventos
+com início anterior ao momento atual.
+
 O criador define os dados do evento, o custo informativo, o limite de
 participantes e se deseja exibir seu nome como organizador. O sistema não
 realiza pagamentos.

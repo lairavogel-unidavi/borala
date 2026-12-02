@@ -37,6 +37,8 @@ final class EventoController extends Controlador
                 || empty($_POST['categoria'])
             ) {
                 $erro = 'Preencha todos os campos obrigatórios.';
+            } elseif (strtotime($_POST['inicio']) < time()) {
+                $erro = 'A data de início não pode ser anterior à data atual.';
             } elseif (strtotime($_POST['fim']) <= strtotime($_POST['inicio'])) {
                 $erro = 'O fim deve ser posterior ao início.';
             } elseif (
@@ -55,5 +57,21 @@ final class EventoController extends Controlador
         }
 
         $this->renderizar('criar-evento', compact('erro', 'dados'));
+    }
+
+    public function cancelar(): void
+    {
+        $usuarioId = $this->exigirLogin();
+        $eventoId = (int) ($_POST['evento_id'] ?? 0);
+
+        try {
+            Evento::cancelar($eventoId, $usuarioId);
+            Historico::adicionar($usuarioId, $eventoId, 'evento_cancelado');
+            mensagem('sucesso', 'Evento cancelado com sucesso.');
+        } catch (Throwable $erro) {
+            mensagem('erro', $erro->getMessage());
+        }
+
+        redirecionar('painel.php');
     }
 }
